@@ -1,0 +1,1332 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Alchemy Drop - 秘薬の錬金術パズル</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700&family=M+PLUS+Rounded+1c:wght@500;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* カスタムスタイルとアニメーション */
+        :root {
+            --bg-dark: #0f0a1e;
+            --bg-purple: #1e1338;
+            --gold: #ffd700;
+            --gold-glow: rgba(255, 215, 0, 0.5);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: radial-gradient(circle at 50% 30%, #2a1b4e 0%, #0f0a1e 100%);
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            color: #fff;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* 魔法の背景パーティクル */
+        #bg-particles {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .magic-title {
+            font-family: 'Cinzel Decorative', 'M PLUS Rounded 1c', cursive;
+            text-shadow: 0 0 18px rgba(192, 132, 252, 0.9), 0 3px 6px rgba(0,0,0,0.8);
+        }
+
+        /* タイトル画面の魔法陣回転 */
+        @keyframes spinSlow {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .magic-circle-spin {
+            animation: spinSlow 24s linear infinite;
+        }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+        .float-anim {
+            animation: floatSlow 3.2s ease-in-out infinite;
+        }
+
+        /* フラスコ（試験管）のコンテナ */
+        .flask-wrapper {
+            position: relative;
+            width: 56px;
+            height: 168px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            cursor: pointer;
+            transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            margin: 8px 6px;
+            z-index: 10;
+        }
+
+        @media (min-width: 640px) {
+            .flask-wrapper {
+                width: 64px;
+                height: 192px;
+                margin: 12px 10px;
+            }
+        }
+
+        /* 選択時の浮遊アニメーション */
+        .flask-wrapper.selected {
+            transform: translateY(-22px) scale(1.05);
+        }
+
+        .flask-wrapper.selected .flask-glass {
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.7), inset 0 0 12px rgba(255, 255, 255, 0.5);
+            border-color: #ffd700;
+        }
+
+        /* 完成時の輝き */
+        .flask-wrapper.completed .flask-glass {
+            box-shadow: 0 0 25px rgba(74, 222, 128, 0.6), inset 0 0 15px rgba(255, 255, 255, 0.4);
+            border-color: #86efac;
+        }
+
+        /* フラスコの口（リム） */
+        .flask-rim {
+            width: 112%;
+            height: 10px;
+            background: linear-gradient(90deg, rgba(255,255,255,0.2), rgba(255,255,255,0.6) 30%, rgba(255,255,255,0.15) 70%, rgba(255,255,255,0.4));
+            border: 1.5px solid rgba(255, 255, 255, 0.5);
+            border-radius: 6px;
+            z-index: 3;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+            transition: border-color 0.2s;
+        }
+
+        .flask-wrapper.selected .flask-rim {
+            border-color: #ffd700;
+        }
+
+        /* フラスコ本体（ガラス） */
+        .flask-glass {
+            position: relative;
+            width: 100%;
+            height: calc(100% - 8px);
+            background: linear-gradient(90deg, rgba(255,255,255,0.15) 0%, rgba(255,255,255,0.03) 35%, rgba(255,255,255,0.02) 75%, rgba(255,255,255,0.18) 100%);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            border-top: none;
+            border-radius: 0 0 28px 28px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column-reverse;
+            padding: 3px;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.5), inset 0 -4px 10px rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(3px);
+            transition: all 0.25s ease;
+        }
+
+        /* ガラスのハイライト反射 */
+        .flask-glass::after {
+            content: '';
+            position: absolute;
+            top: 6px;
+            left: 6px;
+            width: 5px;
+            height: 82%;
+            background: linear-gradient(180deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.1) 100%);
+            border-radius: 4px;
+            pointer-events: none;
+            z-index: 4;
+        }
+
+        /* 魔法の液体セグメント */
+        .liquid-layer {
+            width: 100%;
+            height: 25%;
+            position: relative;
+            transition: height 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.35), inset 0 -2px 6px rgba(0,0,0,0.25);
+        }
+
+        .liquid-layer:first-child {
+            border-radius: 0 0 23px 23px;
+        }
+
+        .liquid-layer:last-child::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: rgba(255, 255, 255, 0.45);
+            border-radius: 50%;
+        }
+
+        .liquid-symbol {
+            font-size: 13px;
+            opacity: 0.75;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.5));
+            pointer-events: none;
+        }
+
+        /* 魔法のコルク栓（完成時） */
+        .cork-stopper {
+            position: absolute;
+            top: -12px;
+            width: 76%;
+            height: 16px;
+            background: linear-gradient(90deg, #8b5a2b, #c68b59 40%, #6b4226);
+            border-radius: 4px 4px 2px 2px;
+            border: 1px solid #4a2c11;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.5);
+            z-index: 2;
+            animation: corkDrop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        @keyframes corkDrop {
+            0% { transform: translateY(-25px) scale(0.8); opacity: 0; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        /* 注ぐ時の魔法ビームエフェクト */
+        #magic-stream {
+            position: fixed;
+            pointer-events: none;
+            z-index: 50;
+            height: 6px;
+            border-radius: 3px;
+            transform-origin: 0 50%;
+            opacity: 0;
+            filter: blur(0.5px);
+        }
+
+        /* エラー時のシェイクアニメーション */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-6px) rotate(-2deg); }
+            40% { transform: translateX(6px) rotate(2deg); }
+            60% { transform: translateX(-4px); }
+            80% { transform: translateX(4px); }
+        }
+
+        .shake {
+            animation: shake 0.35s ease-in-out;
+        }
+
+        /* ボタンの魔法スタイル */
+        .magic-btn {
+            background: linear-gradient(180deg, #4c1d95 0%, #2e1065 100%);
+            border: 1.5px solid #a855f7;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 1px rgba(255, 255, 255, 0.3);
+            transition: all 0.15s ease;
+        }
+
+        .magic-btn:active:not(:disabled) {
+            transform: scale(0.94);
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+        }
+
+        .magic-btn:disabled {
+            opacity: 0.4;
+            border-color: #6b7280;
+            cursor: not-allowed;
+        }
+
+        .gold-btn {
+            background: linear-gradient(180deg, #f59e0b 0%, #b45309 100%);
+            border: 1.5px solid #fde047;
+            box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.5);
+            color: #fff;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+            transition: all 0.15s ease;
+        }
+
+        .gold-btn:active {
+            transform: scale(0.95);
+        }
+
+        /* モーダル背景 */
+        .modal-backdrop {
+            background: rgba(10, 6, 24, 0.85);
+            backdrop-filter: blur(6px);
+        }
+
+        /* キラキラパーティクル */
+        .sparkle {
+            position: fixed;
+            pointer-events: none;
+            border-radius: 50%;
+            z-index: 60;
+            animation: sparkleAnim 0.7s ease-out forwards;
+        }
+
+        @keyframes sparkleAnim {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* カスタムスクロールバー */
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.2);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(168, 85, 247, 0.5);
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 背景の魔法パーティクルキャンバス -->
+    <canvas id="bg-particles"></canvas>
+
+    <!-- ==========================================
+         タイトル画面（ホームスクリーン）
+         ========================================== -->
+    <section id="title-screen" class="fixed inset-0 z-30 flex flex-col items-center justify-between p-6 text-center transition-opacity duration-300">
+        <!-- 上部ステータスバー -->
+        <div class="w-full max-w-md flex items-center justify-between pt-2">
+            <div class="bg-purple-950/70 border border-purple-500/40 px-3.5 py-1.5 rounded-full text-xs font-bold text-amber-300 flex items-center gap-1.5 shadow-md">
+                <span>🏆</span>
+                <span>クリア済: <span id="title-cleared-count">0</span> ステージ</span>
+            </div>
+            <button id="btn-title-sound" class="magic-btn w-10 h-10 rounded-xl flex items-center justify-center text-lg" aria-label="サウンド切替">
+                🔊
+            </button>
+        </div>
+
+        <!-- 中央ロゴ＆魔法陣 -->
+        <div class="flex flex-col items-center justify-center my-auto relative">
+            <!-- 背景の回転する魔法陣SVG -->
+            <div class="absolute w-64 h-64 sm:w-72 sm:h-72 opacity-25 pointer-events-none magic-circle-spin">
+                <svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="100" cy="100" r="95" stroke="#e9d5ff" stroke-width="1.5" stroke-dasharray="6 4"/>
+                    <circle cx="100" cy="100" r="80" stroke="#fde047" stroke-width="1"/>
+                    <polygon points="100,12 176,144 24,144" stroke="#c084fc" stroke-width="1.2"/>
+                    <polygon points="100,188 176,56 24,56" stroke="#c084fc" stroke-width="1.2"/>
+                </svg>
+            </div>
+
+            <!-- 浮遊する魔法ポーションアイコン -->
+            <div class="float-anim text-6xl sm:text-7xl mb-3 drop-shadow-[0_0_20px_rgba(250,204,21,0.6)]">
+                🧪✨
+            </div>
+
+            <div class="text-xs font-extrabold tracking-[0.25em] text-purple-300 uppercase mb-1">
+                秘薬の錬金術パズル
+            </div>
+            <h1 class="magic-title text-4xl sm:text-5xl font-bold tracking-wider text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-300 to-purple-300 mb-3 leading-tight">
+                ALCHEMY<br>DROP
+            </h1>
+            <p class="text-purple-200/80 text-xs sm:text-sm max-w-xs leading-relaxed">
+                輝く雫をフラスコへ導き、最短手数で<br>伝説のエリクサーを錬成しよう
+            </p>
+        </div>
+
+        <!-- 下部メインメニューボタン -->
+        <div class="w-full max-w-xs flex flex-col gap-3 pb-4">
+            <button id="btn-title-continue" class="gold-btn w-full py-4 rounded-2xl font-extrabold text-lg tracking-wide shadow-xl flex flex-col items-center justify-center">
+                <span>つづきから遊ぶ</span>
+                <span id="title-continue-sub" class="text-[11px] font-bold text-amber-100/90 mt-0.5">STAGE 1 (初級・3色)</span>
+            </button>
+
+            <button id="btn-title-stages" class="magic-btn w-full py-3.5 rounded-2xl font-bold text-base text-purple-100 flex items-center justify-center gap-2">
+                <span>📜</span>
+                <span>ステージ・難易度選択</span>
+            </button>
+
+            <button id="btn-title-help" class="w-full py-2.5 rounded-xl font-bold text-sm text-purple-300 hover:text-white transition-colors">
+                🔮 遊び方・ルールを見る
+            </button>
+        </div>
+    </section>
+
+    <!-- ==========================================
+         メインゲーム画面
+         ========================================== -->
+    <div id="game-screen" class="hidden w-full h-full flex-col items-center justify-between">
+        <!-- ヘッダーエリア -->
+        <header class="w-full max-w-md px-4 pt-4 pb-2 flex items-center justify-between z-20">
+            <div class="flex items-center gap-1.5">
+                <button id="btn-home" class="magic-btn w-10 h-10 rounded-xl flex items-center justify-center text-lg" aria-label="タイトルへ戻る">
+                    🏠
+                </button>
+                <button id="btn-levels" class="magic-btn px-3 py-2 rounded-xl flex items-center gap-1.5 text-sm font-bold text-purple-100">
+                    <span>📜</span>
+                    <span id="level-display">STAGE 1</span>
+                </button>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+                <button id="btn-sound" class="magic-btn w-10 h-10 rounded-xl flex items-center justify-center text-lg" aria-label="サウンド切替">
+                    🔊
+                </button>
+                <button id="btn-help" class="magic-btn w-10 h-10 rounded-xl flex items-center justify-center text-lg font-bold text-amber-300" aria-label="遊び方">
+                    ?
+                </button>
+            </div>
+        </header>
+
+        <!-- サブ情報バー（手数・最短記録・メッセージ） -->
+        <div class="w-full max-w-md px-4 py-1 flex flex-col gap-1.5 z-20">
+            <div class="flex items-center justify-between text-xs sm:text-sm">
+                <div class="flex items-center gap-2">
+                    <div class="bg-purple-950/70 border border-purple-500/40 px-3 py-1 rounded-full">
+                        手数: <span id="move-count" class="font-extrabold text-amber-300">0</span>
+                    </div>
+                    <div class="bg-indigo-950/70 border border-amber-400/30 px-3 py-1 rounded-full text-amber-200/90">
+                        👑 最短: <span id="best-move-display" class="font-extrabold text-amber-300">--</span>
+                    </div>
+                </div>
+                <span id="difficulty-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-800/80 border border-purple-400/40 text-purple-100">
+                    初級 (3色)
+                </span>
+            </div>
+            <div id="status-toast" class="text-center text-xs text-amber-200 font-medium transition-opacity duration-300 opacity-0 h-4">
+                同じ色の魔法を揃えよう！
+            </div>
+        </div>
+
+        <!-- メインゲームエリア（フラスコ配置） -->
+        <main id="game-board" class="flex-1 w-full max-w-lg px-3 flex flex-wrap items-center justify-center content-center gap-y-2 z-10 overflow-y-auto">
+            <!-- フラスコがJSで動的に生成されます -->
+        </main>
+
+        <!-- 下部アクションバー -->
+        <footer class="w-full max-w-md px-4 pb-5 pt-2 flex items-center justify-around gap-2 z-20">
+            <button id="btn-undo" class="magic-btn flex-1 py-3 rounded-2xl flex flex-col items-center justify-center relative" disabled>
+                <span class="text-xl mb-0.5">↩️</span>
+                <span class="text-xs font-bold text-purple-100">1手戻す</span>
+                <span id="undo-badge" class="absolute -top-1.5 -right-1.5 bg-amber-500 text-slate-950 text-[10px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center border border-white">5</span>
+            </button>
+
+            <button id="btn-restart" class="magic-btn flex-1 py-3 rounded-2xl flex flex-col items-center justify-center">
+                <span class="text-xl mb-0.5">🔄</span>
+                <span class="text-xs font-bold text-purple-100">やり直す</span>
+            </button>
+
+            <button id="btn-add-flask" class="magic-btn flex-1 py-3 rounded-2xl flex flex-col items-center justify-center relative">
+                <span class="text-xl mb-0.5">🧪</span>
+                <span class="text-xs font-bold text-purple-100">空瓶追加</span>
+                <span id="flask-badge" class="absolute -top-1.5 -right-1.5 bg-emerald-400 text-slate-950 text-[10px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center border border-white">+1</span>
+            </button>
+        </footer>
+    </div>
+
+    <!-- 注ぐ時の魔法ストリーム -->
+    <div id="magic-stream"></div>
+
+    <!-- ステージクリアモーダル -->
+    <div id="win-modal" class="fixed inset-0 modal-backdrop hidden items-center justify-center p-4 z-50">
+        <div class="bg-gradient-to-b from-indigo-950 to-purple-950 border-2 border-amber-400/80 rounded-3xl p-6 w-full max-w-sm text-center shadow-2xl transform transition-all relative overflow-hidden">
+            <div id="new-record-badge" class="hidden inline-block bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 text-xs font-extrabold px-3 py-1 rounded-full mb-2 shadow-md animate-pulse">
+                👑 NEW RECORD! 最短記録更新！
+            </div>
+            <div class="text-5xl mb-2 animate-bounce">✨🧙‍♀️✨</div>
+            <h2 class="magic-title text-2xl font-bold text-amber-300 mb-1">STAGE CLEAR!</h2>
+            <p class="text-purple-200 text-sm mb-4">すべての魔法ポーションが調合されました！</p>
+            
+            <div class="bg-black/35 rounded-2xl p-3.5 mb-5 grid grid-cols-3 gap-2 border border-purple-500/30">
+                <div>
+                    <div class="text-[11px] text-purple-300">ステージ</div>
+                    <div id="win-stage" class="text-lg font-extrabold text-white">1</div>
+                </div>
+                <div class="border-x border-purple-500/30">
+                    <div class="text-[11px] text-purple-300">今回手数</div>
+                    <div id="win-moves" class="text-lg font-extrabold text-amber-300">12</div>
+                </div>
+                <div>
+                    <div class="text-[11px] text-purple-300">👑 最短記録</div>
+                    <div id="win-best" class="text-lg font-extrabold text-emerald-300">12</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-next-stage" class="gold-btn w-full py-3.5 rounded-2xl font-extrabold text-lg tracking-wide shadow-lg">
+                    次のステージへ ➔
+                </button>
+                <div class="flex gap-2">
+                    <button id="btn-win-retry" class="magic-btn flex-1 py-2.5 rounded-xl font-bold text-xs text-purple-100">
+                        🔄 記録更新に挑む
+                    </button>
+                    <button id="btn-win-home" class="magic-btn flex-1 py-2.5 rounded-xl font-bold text-xs text-purple-100">
+                        🏠 タイトルへ
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ステージ・難易度選択モーダル -->
+    <div id="level-modal" class="fixed inset-0 modal-backdrop hidden items-center justify-center p-4 z-50">
+        <div class="bg-gradient-to-b from-slate-900 to-purple-950 border border-purple-400/50 rounded-3xl p-5 w-full max-w-md max-h-[85vh] flex flex-col shadow-2xl">
+            <div class="flex items-center justify-between mb-2">
+                <div>
+                    <h3 class="text-lg font-extrabold text-amber-300">📜 ステージ・難易度選択</h3>
+                    <p class="text-[11px] text-purple-300">クリア済みのステージは何度でも最短記録に挑戦できます</p>
+                </div>
+                <button id="close-level-modal" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white font-bold shrink-0">✕</button>
+            </div>
+
+            <!-- 難易度フィルタータブ -->
+            <div id="difficulty-tabs" class="flex gap-1.5 overflow-x-auto py-2 mb-2 text-xs font-bold">
+                <button data-filter="all" class="diff-tab px-3 py-1.5 rounded-full bg-amber-500 text-slate-950 shrink-0">すべて</button>
+                <button data-filter="easy" class="diff-tab px-3 py-1.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-500/40 shrink-0">初級 (1-3)</button>
+                <button data-filter="normal" class="diff-tab px-3 py-1.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-500/40 shrink-0">中級 (4-10)</button>
+                <button data-filter="hard" class="diff-tab px-3 py-1.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-500/40 shrink-0">上級 (11-22)</button>
+                <button data-filter="master" class="diff-tab px-3 py-1.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-500/40 shrink-0">超上級 (23+)</button>
+            </div>
+
+            <div id="level-grid" class="grid grid-cols-3 sm:grid-cols-4 gap-2.5 overflow-y-auto p-1 flex-1">
+                <!-- ステージカードがJSで生成されます -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 遊び方モーダル -->
+    <div id="help-modal" class="fixed inset-0 modal-backdrop hidden items-center justify-center p-4 z-50">
+        <div class="bg-gradient-to-b from-slate-900 to-purple-950 border border-purple-400/50 rounded-3xl p-6 w-full max-w-sm shadow-2xl">
+            <div class="flex items-center justify-between mb-3">
+                <h3 class="text-lg font-extrabold text-amber-300">🔮 魔法の調合ルール</h3>
+                <button id="close-help-modal" class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white font-bold">✕</button>
+            </div>
+            <ul class="space-y-3 text-sm text-purple-100 leading-relaxed mb-5">
+                <li class="flex items-start gap-2.5">
+                    <span class="text-lg">👆</span>
+                    <span>フラスコをタップして持ち上げ、別のフラスコをタップすると上の液体を移せます。</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="text-lg">🎨</span>
+                    <span>液体は<strong>「同じ色の上」</strong>または<strong>「空のフラスコ」</strong>にのみ注ぐことができます。</span>
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="text-lg">👑</span>
+                    <span>1つのフラスコを同じ色4つで揃えると完成！より<strong>少ない手数</strong>でのクリアを目指しましょう。</span>
+                </li>
+            </ul>
+            <button id="btn-start-play" class="gold-btn w-full py-3 rounded-2xl font-bold text-base">
+                閉じる
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Alchemy Drop - 秘薬の錬金術パズル
+         * タイトル画面・難易度別ステージ選択・最短手数記録機能付き
+         */
+
+        // ==========================================
+        // 1. 魔法のポーション定義
+        // ==========================================
+        const POTIONS = [
+            { id: 'ruby',    name: 'ルビーの炎',     bg: 'linear-gradient(180deg, #ff5e7e 0%, #e11d48 100%)', color: '#f43f5e', symbol: '🔥' },
+            { id: 'sapphire',name: '蒼海の雫',       bg: 'linear-gradient(180deg, #38bdf8 0%, #0284c7 100%)', color: '#0ea5e9', symbol: '💧' },
+            { id: 'emerald', name: '森の精霊',       bg: 'linear-gradient(180deg, #4ade80 0%, #16a34a 100%)', color: '#22c55e', symbol: '🌿' },
+            { id: 'topaz',   name: '太陽の蜜',       bg: 'linear-gradient(180deg, #facc15 0%, #ca8a04 100%)', color: '#eab308', symbol: '☀️' },
+            { id: 'amethyst',name: '宵闇の魔力',     bg: 'linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)', color: '#a855f7', symbol: '🌙' },
+            { id: 'coral',   name: '不死鳥の羽',     bg: 'linear-gradient(180deg, #fb923c 0%, #ea580c 100%)', color: '#f97316', symbol: '🪶' },
+            { id: 'mint',    name: '氷河の結晶',     bg: 'linear-gradient(180deg, #2dd4bf 0%, #0f766e 100%)', color: '#14b8a6', symbol: '❄️' },
+            { id: 'sakura',  name: '妖精の吐息',     bg: 'linear-gradient(180deg, #f472b6 0%, #db2777 100%)', color: '#ec4899', symbol: '🌸' },
+            { id: 'indigo',  name: '深淵の星屑',     bg: 'linear-gradient(180deg, #818cf8 0%, #4338ca 100%)', color: '#6366f1', symbol: '⭐' },
+            { id: 'lime',    name: '賢者の若葉',     bg: 'linear-gradient(180deg, #a3e635 0%, #4d7c0f 100%)', color: '#84cc16', symbol: '🍀' }
+        ];
+
+        const FLASK_CAPACITY = 4;
+
+        // ステージ番号から難易度メタ情報を取得
+        function getStageMeta(stageNum) {
+            if (stageNum === 1) return { numColors: 3, diffKey: 'easy', label: '初級', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
+            if (stageNum <= 3) return { numColors: 4, diffKey: 'easy', label: '初級', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
+            if (stageNum <= 6) return { numColors: 5, diffKey: 'normal', label: '中級', badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/40' };
+            if (stageNum <= 10) return { numColors: 6, diffKey: 'normal', label: '中級', badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/40' };
+            if (stageNum <= 15) return { numColors: 7, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
+            if (stageNum <= 22) return { numColors: 8, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
+            if (stageNum <= 30) return { numColors: 9, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+            return { numColors: 10, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+        }
+
+        // ==========================================
+        // 2. サウンドエンジン (Tone.js)
+        // ==========================================
+        class MagicAudio {
+            constructor() {
+                this.enabled = true;
+                this.initialized = false;
+                this.synth = null;
+            }
+
+            async init() {
+                if (this.initialized) return;
+                try {
+                    await Tone.start();
+                    this.synth = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: "sine" },
+                        envelope: { attack: 0.01, decay: 0.2, sustain: 0.05, release: 0.4 }
+                    }).toDestination();
+                    this.synth.volume.value = -8;
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn("Audio init skipped:", e);
+                }
+            }
+
+            playSelect() {
+                if (!this.enabled || !this.initialized) return;
+                this.synth.triggerAttackRelease("E5", "32n");
+            }
+
+            playDeselect() {
+                if (!this.enabled || !this.initialized) return;
+                this.synth.triggerAttackRelease("C5", "32n");
+            }
+
+            playPour(count = 1) {
+                if (!this.enabled || !this.initialized) return;
+                const notes = ["C5", "E5", "G5", "B5"];
+                const now = Tone.now();
+                for (let i = 0; i < count; i++) {
+                    this.synth.triggerAttackRelease(notes[i % notes.length], "16n", now + i * 0.06);
+                }
+            }
+
+            playComplete() {
+                if (!this.enabled || !this.initialized) return;
+                const now = Tone.now();
+                this.synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "8n", now);
+            }
+
+            playError() {
+                if (!this.enabled || !this.initialized) return;
+                this.synth.triggerAttackRelease(["F3", "F#3"], "16n");
+            }
+
+            playWin() {
+                if (!this.enabled || !this.initialized) return;
+                const now = Tone.now();
+                const melody = ["C5", "E5", "G5", "C6", "G5", "C6"];
+                melody.forEach((note, idx) => {
+                    this.synth.triggerAttackRelease(note, "8n", now + idx * 0.11);
+                });
+            }
+        }
+
+        const audio = new MagicAudio();
+
+        // ==========================================
+        // 3. ゲーム状態・セーブデータ管理
+        // ==========================================
+        let currentStage = 1;
+        let maxUnlockedStage = 1;
+        let bestMoves = {}; // { "1": 8, "2": 11, ... } ステージごとの最短手数記録
+        let flasks = [];
+        let initialFlasks = [];
+        let history = [];
+        let selectedIndex = null;
+        let moves = 0;
+        let undoRemaining = 5;
+        let extraFlaskUsed = false;
+        let isAnimating = false;
+        let currentDiffFilter = 'all';
+
+        // ローカルストレージから進行度と最短記録を読み込み
+        try {
+            const saved = localStorage.getItem('magic_sort_progress_v2') || localStorage.getItem('magic_sort_progress');
+            if (saved) {
+                const data = JSON.parse(saved);
+                currentStage = data.currentStage || 1;
+                maxUnlockedStage = data.maxUnlockedStage || 1;
+                bestMoves = data.bestMoves || {};
+            }
+        } catch (e) {}
+
+        function saveProgress() {
+            try {
+                localStorage.setItem('magic_sort_progress_v2', JSON.stringify({
+                    currentStage,
+                    maxUnlockedStage,
+                    bestMoves
+                }));
+            } catch (e) {}
+        }
+
+        // ==========================================
+        // 4. 画面遷移管理（タイトル画面 ⇔ ゲーム画面）
+        // ==========================================
+        function showTitleScreen() {
+            const titleScreen = document.getElementById('title-screen');
+            const gameScreen = document.getElementById('game-screen');
+
+            gameScreen.classList.add('hidden');
+            gameScreen.classList.remove('flex');
+            titleScreen.classList.remove('hidden');
+
+            // タイトル画面の情報を最新化
+            const clearedCount = Object.keys(bestMoves).length;
+            document.getElementById('title-cleared-count').textContent = clearedCount;
+
+            const continueStage = maxUnlockedStage;
+            const meta = getStageMeta(continueStage);
+            document.getElementById('title-continue-sub').textContent = `STAGE ${continueStage} (${meta.label}・${meta.numColors}色)`;
+        }
+
+        function enterGameScreen(stageNum) {
+            const titleScreen = document.getElementById('title-screen');
+            const gameScreen = document.getElementById('game-screen');
+
+            titleScreen.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            gameScreen.classList.add('flex');
+
+            startStage(stageNum);
+        }
+
+        // ==========================================
+        // 5. ステージ生成アルゴリズム
+        // ==========================================
+        function generateStage(stageNum) {
+            const meta = getStageMeta(stageNum);
+            const numColors = meta.numColors;
+            const emptyFlasks = 2;
+
+            let seed = stageNum * 9301 + 49297;
+            const seededRandom = () => {
+                seed = (seed * 1664525 + 1013904223) % 4294967296;
+                return seed / 4294967296;
+            };
+
+            const selectedPotions = POTIONS.slice(0, numColors).map(p => p.id);
+            let validBoard = false;
+            let generated = [];
+
+            while (!validBoard) {
+                let pool = [];
+                selectedPotions.forEach(id => {
+                    for (let i = 0; i < FLASK_CAPACITY; i++) {
+                        pool.push(id);
+                    }
+                });
+
+                for (let i = pool.length - 1; i > 0; i--) {
+                    const j = Math.floor(seededRandom() * (i + 1));
+                    [pool[i], pool[j]] = [pool[j], pool[i]];
+                }
+
+                generated = [];
+                for (let f = 0; f < numColors; f++) {
+                    generated.push(pool.slice(f * FLASK_CAPACITY, (f + 1) * FLASK_CAPACITY));
+                }
+
+                const hasPreCompleted = generated.some(flask => 
+                    flask.length === FLASK_CAPACITY && flask.every(c => c === flask[0])
+                );
+                if (!hasPreCompleted) {
+                    validBoard = true;
+                }
+            }
+
+            for (let e = 0; e < emptyFlasks; e++) {
+                generated.push([]);
+            }
+
+            return generated;
+        }
+
+        // ==========================================
+        // 6. ステージ初期化・描画処理
+        // ==========================================
+        function startStage(stageNum) {
+            currentStage = stageNum;
+            saveProgress();
+
+            initialFlasks = generateStage(stageNum);
+            flasks = JSON.parse(JSON.stringify(initialFlasks));
+            history = [];
+            selectedIndex = null;
+            moves = 0;
+            undoRemaining = 5;
+            extraFlaskUsed = false;
+            isAnimating = false;
+
+            document.getElementById('win-modal').classList.add('hidden');
+            document.getElementById('win-modal').classList.remove('flex');
+
+            updateHUD();
+            renderBoard();
+        }
+
+        function restartStage() {
+            audio.playDeselect();
+            flasks = JSON.parse(JSON.stringify(initialFlasks));
+            history = [];
+            selectedIndex = null;
+            moves = 0;
+            undoRemaining = 5;
+            extraFlaskUsed = false;
+            isAnimating = false;
+
+            showToast("初期配置に戻しました");
+            updateHUD();
+            renderBoard();
+        }
+
+        function updateHUD() {
+            const meta = getStageMeta(currentStage);
+            document.getElementById('level-display').textContent = `STAGE ${currentStage}`;
+            document.getElementById('move-count').textContent = moves;
+
+            // 最短手数の表示
+            const best = bestMoves[currentStage];
+            document.getElementById('best-move-display').textContent = best !== undefined ? `${best}手` : '--';
+
+            // 難易度バッジの更新
+            const diffBadge = document.getElementById('difficulty-badge');
+            diffBadge.textContent = `${meta.label} (${meta.numColors}色)`;
+            diffBadge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`;
+
+            const undoBtn = document.getElementById('btn-undo');
+            const undoBadge = document.getElementById('undo-badge');
+            undoBadge.textContent = undoRemaining;
+            undoBtn.disabled = (history.length === 0 || undoRemaining <= 0);
+
+            const addFlaskBtn = document.getElementById('btn-add-flask');
+            const flaskBadge = document.getElementById('flask-badge');
+            flaskBadge.textContent = extraFlaskUsed ? '0' : '+1';
+            addFlaskBtn.disabled = extraFlaskUsed;
+        }
+
+        function isFlaskCompleted(flask) {
+            return flask.length === FLASK_CAPACITY && flask.every(c => c === flask[0]);
+        }
+
+        function renderBoard() {
+            const board = document.getElementById('game-board');
+            board.innerHTML = '';
+
+            const isMany = flasks.length >= 10;
+
+            flasks.forEach((flask, idx) => {
+                const completed = isFlaskCompleted(flask);
+                const wrapper = document.createElement('div');
+                wrapper.className = `flask-wrapper ${selectedIndex === idx ? 'selected' : ''} ${completed ? 'completed' : ''}`;
+                wrapper.dataset.index = idx;
+
+                if (isMany) {
+                    wrapper.style.width = '50px';
+                    wrapper.style.height = '152px';
+                    wrapper.style.margin = '6px 5px';
+                }
+
+                if (completed) {
+                    const cork = document.createElement('div');
+                    cork.className = 'cork-stopper';
+                    wrapper.appendChild(cork);
+                }
+
+                const rim = document.createElement('div');
+                rim.className = 'flask-rim';
+                wrapper.appendChild(rim);
+
+                const glass = document.createElement('div');
+                glass.className = 'flask-glass';
+
+                flask.forEach(potionId => {
+                    const potion = POTIONS.find(p => p.id === potionId);
+                    const layer = document.createElement('div');
+                    layer.className = 'liquid-layer';
+                    layer.style.background = potion.bg;
+
+                    const sym = document.createElement('span');
+                    sym.className = 'liquid-symbol';
+                    sym.textContent = potion.symbol;
+                    layer.appendChild(sym);
+
+                    glass.appendChild(layer);
+                });
+
+                wrapper.appendChild(glass);
+                wrapper.addEventListener('click', () => handleFlaskClick(idx));
+                board.appendChild(wrapper);
+            });
+        }
+
+        // ==========================================
+        // 7. ゲームロジック（選択・移動・クリア判定）
+        // ==========================================
+        async function handleFlaskClick(index) {
+            await audio.init();
+            if (isAnimating) return;
+
+            const clickedFlask = flasks[index];
+
+            if (selectedIndex === null) {
+                if (clickedFlask.length === 0) {
+                    triggerShake(index);
+                    audio.playError();
+                    return;
+                }
+                if (isFlaskCompleted(clickedFlask)) {
+                    showToast("このポーションは完成しています！");
+                    triggerShake(index);
+                    audio.playError();
+                    return;
+                }
+
+                selectedIndex = index;
+                audio.playSelect();
+                renderBoard();
+                return;
+            }
+
+            if (selectedIndex === index) {
+                selectedIndex = null;
+                audio.playDeselect();
+                renderBoard();
+                return;
+            }
+
+            const sourceFlask = flasks[selectedIndex];
+            const targetFlask = flasks[index];
+
+            if (canPour(sourceFlask, targetFlask)) {
+                await executePour(selectedIndex, index);
+            } else {
+                audio.playError();
+                triggerShake(index);
+                selectedIndex = null;
+                renderBoard();
+            }
+        }
+
+        function canPour(source, target) {
+            if (source.length === 0) return false;
+            if (target.length >= FLASK_CAPACITY) return false;
+            if (target.length === 0) return true;
+
+            const sourceTop = source[source.length - 1];
+            const targetTop = target[target.length - 1];
+            return sourceTop === targetTop;
+        }
+
+        async function executePour(fromIdx, toIdx) {
+            isAnimating = true;
+            history.push(JSON.parse(JSON.stringify(flasks)));
+
+            const source = flasks[fromIdx];
+            const target = flasks[toIdx];
+            const colorToMove = source[source.length - 1];
+
+            let pourCount = 0;
+            while (
+                source.length > 0 &&
+                source[source.length - 1] === colorToMove &&
+                target.length < FLASK_CAPACITY
+            ) {
+                target.push(source.pop());
+                pourCount++;
+            }
+
+            moves++;
+            selectedIndex = null;
+
+            animateMagicStream(fromIdx, toIdx, colorToMove);
+            audio.playPour(pourCount);
+
+            renderBoard();
+            updateHUD();
+
+            if (isFlaskCompleted(target)) {
+                setTimeout(() => {
+                    audio.playComplete();
+                    spawnSparkles(toIdx);
+                }, 150);
+            }
+
+            setTimeout(() => {
+                isAnimating = false;
+                checkWinCondition();
+            }, 220);
+        }
+
+        function checkWinCondition() {
+            const isWin = flasks.every(f => f.length === 0 || isFlaskCompleted(f));
+
+            if (isWin) {
+                audio.playWin();
+
+                // 最短手数の更新判定
+                const prevBest = bestMoves[currentStage];
+                let isNewRecord = false;
+                if (prevBest === undefined || moves < prevBest) {
+                    bestMoves[currentStage] = moves;
+                    isNewRecord = true;
+                }
+
+                if (currentStage >= maxUnlockedStage) {
+                    maxUnlockedStage = currentStage + 1;
+                }
+                saveProgress();
+                updateHUD();
+
+                setTimeout(() => {
+                    document.getElementById('win-stage').textContent = currentStage;
+                    document.getElementById('win-moves').textContent = `${moves}手`;
+                    document.getElementById('win-best').textContent = `${bestMoves[currentStage]}手`;
+
+                    const recordBadge = document.getElementById('new-record-badge');
+                    if (isNewRecord) {
+                        recordBadge.classList.remove('hidden');
+                    } else {
+                        recordBadge.classList.add('hidden');
+                    }
+
+                    const modal = document.getElementById('win-modal');
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                }, 400);
+            }
+        }
+
+        // ==========================================
+        // 8. 視覚エフェクト
+        // ==========================================
+        function triggerShake(index) {
+            const wrappers = document.querySelectorAll('.flask-wrapper');
+            if (wrappers[index]) {
+                wrappers[index].classList.remove('shake');
+                void wrappers[index].offsetWidth;
+                wrappers[index].classList.add('shake');
+            }
+        }
+
+        function animateMagicStream(fromIdx, toIdx, potionId) {
+            const wrappers = document.querySelectorAll('.flask-wrapper');
+            const fromEl = wrappers[fromIdx];
+            const toEl = wrappers[toIdx];
+            if (!fromEl || !toEl) return;
+
+            const r1 = fromEl.getBoundingClientRect();
+            const r2 = toEl.getBoundingClientRect();
+
+            const x1 = r1.left + r1.width / 2;
+            const y1 = r1.top + 15;
+            const x2 = r2.left + r2.width / 2;
+            const y2 = r2.top + 20;
+
+            const length = Math.hypot(x2 - x1, y2 - y1);
+            const angle = Math.atan2(y2 - y1, x2 - x1) * (180 / Math.PI);
+
+            const potion = POTIONS.find(p => p.id === potionId);
+            const stream = document.getElementById('magic-stream');
+
+            stream.style.left = `${x1}px`;
+            stream.style.top = `${y1}px`;
+            stream.style.width = `${length}px`;
+            stream.style.transform = `rotate(${angle}deg)`;
+            stream.style.background = potion.color;
+            stream.style.boxShadow = `0 0 12px ${potion.color}, 0 0 20px #fff`;
+            stream.style.opacity = '0.95';
+
+            setTimeout(() => {
+                stream.style.transition = 'opacity 0.2s ease';
+                stream.style.opacity = '0';
+                setTimeout(() => { stream.style.transition = 'none'; }, 200);
+            }, 140);
+        }
+
+        function spawnSparkles(flaskIdx) {
+            const wrappers = document.querySelectorAll('.flask-wrapper');
+            const el = wrappers[flaskIdx];
+            if (!el) return;
+
+            const rect = el.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            for (let i = 0; i < 16; i++) {
+                const sp = document.createElement('div');
+                sp.className = 'sparkle';
+                const size = Math.random() * 6 + 4;
+                sp.style.width = `${size}px`;
+                sp.style.height = `${size}px`;
+                sp.style.left = `${cx}px`;
+                sp.style.top = `${cy}px`;
+                sp.style.background = i % 2 === 0 ? '#fde047' : '#ffffff';
+                sp.style.boxShadow = '0 0 8px #fde047';
+
+                const angle = (Math.PI * 2 * i) / 16;
+                const dist = 40 + Math.random() * 45;
+                sp.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+                sp.style.setProperty('--ty', `${Math.sin(angle) * dist}px`);
+
+                document.body.appendChild(sp);
+                setTimeout(() => sp.remove(), 750);
+            }
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById('status-toast');
+            toast.textContent = msg;
+            toast.style.opacity = '1';
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.style.opacity = '0';
+            }, 2200);
+        }
+
+        // ==========================================
+        // 9. ステージ・難易度選択モーダル描画
+        // ==========================================
+        function openLevelModal() {
+            renderLevelGrid();
+            const modal = document.getElementById('level-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function renderLevelGrid() {
+            const grid = document.getElementById('level-grid');
+            grid.innerHTML = '';
+            const totalShow = Math.max(28, maxUnlockedStage + 4);
+
+            for (let i = 1; i <= totalShow; i++) {
+                const meta = getStageMeta(i);
+                if (currentDiffFilter !== 'all' && meta.diffKey !== currentDiffFilter) {
+                    continue;
+                }
+
+                const unlocked = i <= maxUnlockedStage;
+                const best = bestMoves[i];
+                const isCleared = best !== undefined;
+
+                const card = document.createElement('button');
+                card.className = `p-2.5 rounded-2xl flex flex-col items-center justify-between transition-transform active:scale-95 border ${
+                    unlocked
+                        ? isCleared
+                            ? 'bg-gradient-to-b from-purple-900/90 to-indigo-950/90 border-amber-400/60 text-white shadow-md'
+                            : 'bg-purple-800/70 border-purple-400/50 text-white'
+                        : 'bg-slate-900/60 border-slate-800 text-slate-500 cursor-not-allowed'
+                }`;
+
+                if (unlocked) {
+                    card.innerHTML = `
+                        <span class="text-[10px] font-bold px-1.5 py-0.2 rounded ${meta.badgeClass} mb-1">${meta.label}</span>
+                        <span class="text-base font-extrabold ${isCleared ? 'text-amber-300' : 'text-white'}">${i}</span>
+                        <span class="text-[10px] font-bold mt-1 ${isCleared ? 'text-emerald-300' : 'text-purple-300/60'}">
+                            ${isCleared ? `👑 ${best}手` : '未クリア'}
+                        </span>
+                    `;
+                    card.addEventListener('click', () => {
+                        document.getElementById('level-modal').classList.add('hidden');
+                        document.getElementById('level-modal').classList.remove('flex');
+                        enterGameScreen(i);
+                    });
+                } else {
+                    card.innerHTML = `
+                        <span class="text-[10px] text-slate-600 mb-1">${meta.label}</span>
+                        <span class="text-base">🔒</span>
+                        <span class="text-[10px] text-slate-600 mt-1">STAGE ${i}</span>
+                    `;
+                }
+
+                grid.appendChild(card);
+            }
+        }
+
+        // 難易度タブ切替イベント
+        document.querySelectorAll('.diff-tab').forEach(tab => {
+            tab.addEventListener('click', (e) => {
+                currentDiffFilter = e.currentTarget.dataset.filter;
+                document.querySelectorAll('.diff-tab').forEach(t => {
+                    t.className = 'diff-tab px-3 py-1.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-500/40 shrink-0';
+                });
+                e.currentTarget.className = 'diff-tab px-3 py-1.5 rounded-full bg-amber-500 text-slate-950 shrink-0';
+                renderLevelGrid();
+            });
+        });
+
+        // ==========================================
+        // 10. UIボタン・イベントリスナー設定
+        // ==========================================
+        // タイトル画面のボタン
+        document.getElementById('btn-title-continue').addEventListener('click', async () => {
+            await audio.init();
+            audio.playSelect();
+            enterGameScreen(maxUnlockedStage);
+        });
+
+        document.getElementById('btn-title-stages').addEventListener('click', async () => {
+            await audio.init();
+            audio.playSelect();
+            openLevelModal();
+        });
+
+        document.getElementById('btn-title-help').addEventListener('click', () => {
+            const modal = document.getElementById('help-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        });
+
+        // サウンド切替（タイトル＆ゲーム画面同期）
+        const toggleSound = async () => {
+            await audio.init();
+            audio.enabled = !audio.enabled;
+            const icon = audio.enabled ? '🔊' : '🔇';
+            document.getElementById('btn-sound').textContent = icon;
+            document.getElementById('btn-title-sound').textContent = icon;
+            if (audio.enabled) audio.playSelect();
+        };
+        document.getElementById('btn-sound').addEventListener('click', toggleSound);
+        document.getElementById('btn-title-sound').addEventListener('click', toggleSound);
+
+        // ゲーム画面のヘッダー・フッター操作
+        document.getElementById('btn-home').addEventListener('click', () => {
+            if (isAnimating) return;
+            audio.playDeselect();
+            showTitleScreen();
+        });
+
+        document.getElementById('btn-levels').addEventListener('click', () => {
+            if (isAnimating) return;
+            openLevelModal();
+        });
+
+        document.getElementById('btn-undo').addEventListener('click', () => {
+            if (history.length === 0 || undoRemaining <= 0 || isAnimating) return;
+            audio.playDeselect();
+            flasks = history.pop();
+            undoRemaining--;
+            selectedIndex = null;
+            updateHUD();
+            renderBoard();
+        });
+
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            if (isAnimating) return;
+            restartStage();
+        });
+
+        document.getElementById('btn-add-flask').addEventListener('click', () => {
+            if (extraFlaskUsed || isAnimating) return;
+            audio.playComplete();
+            flasks.push([]);
+            extraFlaskUsed = true;
+            selectedIndex = null;
+            showToast("魔法の空瓶を1本追加しました！");
+            updateHUD();
+            renderBoard();
+        });
+
+        // クリアモーダルのボタン
+        document.getElementById('btn-next-stage').addEventListener('click', () => {
+            startStage(currentStage + 1);
+        });
+
+        document.getElementById('btn-win-retry').addEventListener('click', () => {
+            startStage(currentStage);
+        });
+
+        document.getElementById('btn-win-home').addEventListener('click', () => {
+            document.getElementById('win-modal').classList.add('hidden');
+            document.getElementById('win-modal').classList.remove('flex');
+            showTitleScreen();
+        });
+
+        // モーダル閉じる系
+        document.getElementById('close-level-modal').addEventListener('click', () => {
+            document.getElementById('level-modal').classList.add('hidden');
+            document.getElementById('level-modal').classList.remove('flex');
+        });
+
+        document.getElementById('btn-help').addEventListener('click', () => {
+            const modal = document.getElementById('help-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        });
+
+        const closeHelp = () => {
+            document.getElementById('help-modal').classList.add('hidden');
+            document.getElementById('help-modal').classList.remove('flex');
+        };
+        document.getElementById('close-help-modal').addEventListener('click', closeHelp);
+        document.getElementById('btn-start-play').addEventListener('click', closeHelp);
+
+        // ==========================================
+        // 11. 背景パーティクルアニメーション
+        // ==========================================
+        function initBackgroundParticles() {
+            const canvas = document.getElementById('bg-particles');
+            const ctx = canvas.getContext('2d');
+            let particles = [];
+
+            const resize = () => {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            };
+            window.addEventListener('resize', resize);
+            resize();
+
+            for (let i = 0; i < 38; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    r: Math.random() * 2.2 + 0.5,
+                    vx: (Math.random() - 0.5) * 0.3,
+                    vy: -Math.random() * 0.4 - 0.1,
+                    alpha: Math.random() * 0.6 + 0.2
+                });
+            }
+
+            function animate() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                particles.forEach(p => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    if (p.y < -10) p.y = canvas.height + 10;
+                    if (p.x < -10) p.x = canvas.width + 10;
+                    if (p.x > canvas.width + 10) p.x = -10;
+
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(216, 180, 254, ${p.alpha})`;
+                    ctx.fill();
+                });
+                requestAnimationFrame(animate);
+            }
+            animate();
+        }
+
+        // アプリ起動時はタイトル画面を表示
+        window.onload = () => {
+            initBackgroundParticles();
+            showTitleScreen();
+        };
+    </script>
+</body>
+</html>
