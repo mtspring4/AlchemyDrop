@@ -20,6 +20,12 @@
             box-sizing: border-box;
             user-select: none;
             -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+
+        html, body {
+            touch-action: manipulation;
+            overscroll-behavior: none;
         }
 
         body {
@@ -535,40 +541,109 @@
         </div>
     </div>
 
+    <!-- やり直し確認モーダル -->
+    <div id="restart-modal" class="fixed inset-0 modal-backdrop hidden items-center justify-center p-4 z-50">
+        <div class="bg-gradient-to-b from-slate-900 to-purple-950 border border-purple-400/60 rounded-3xl p-6 w-full max-w-xs text-center shadow-2xl">
+            <div class="text-4xl mb-2">🔄</div>
+            <h3 class="text-lg font-extrabold text-amber-300 mb-2">最初からやり直しますか？</h3>
+            <p class="text-xs text-purple-200 leading-relaxed mb-5">
+                現在の手数や配置はリセットされ、<br>ステージの初期状態に戻ります。
+            </p>
+            <div class="flex gap-2.5">
+                <button id="btn-cancel-restart" class="magic-btn flex-1 py-3 rounded-xl font-bold text-sm text-purple-100">
+                    キャンセル
+                </button>
+                <button id="btn-confirm-restart" class="gold-btn flex-1 py-3 rounded-xl font-extrabold text-sm">
+                    やり直す
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 手詰まり（詰み）ポップアップモーダル -->
+    <div id="deadlock-modal" class="fixed inset-0 modal-backdrop hidden items-center justify-center p-4 z-50">
+        <div class="bg-gradient-to-b from-rose-950 via-slate-900 to-purple-950 border-2 border-rose-400/70 rounded-3xl p-6 w-full max-w-sm text-center shadow-2xl">
+            <div class="text-5xl mb-2">🕸️🧪</div>
+            <h3 class="text-xl font-extrabold text-rose-300 mb-1">手詰まりになりました！</h3>
+            <p class="text-xs text-purple-200 leading-relaxed mb-5">
+                これ以上注げるフラスコがありません。<br>アイテムを使うか、最初からやり直しましょう。
+            </p>
+            <div class="flex flex-col gap-2.5">
+                <button id="btn-deadlock-undo" class="magic-btn w-full py-3 rounded-xl font-bold text-sm text-amber-300 flex items-center justify-center gap-2">
+                    <span>↩️</span>
+                    <span>1手戻す（残り <span id="deadlock-undo-count">5</span>回）</span>
+                </button>
+                <button id="btn-deadlock-flask" class="magic-btn w-full py-3 rounded-xl font-bold text-sm text-emerald-300 flex items-center justify-center gap-2">
+                    <span>🧪</span>
+                    <span>空瓶を1本追加する</span>
+                </button>
+                <button id="btn-deadlock-restart" class="gold-btn w-full py-3 rounded-xl font-extrabold text-sm mt-1">
+                    🔄 最初からやり直す
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script>
         /**
          * Alchemy Drop - 秘薬の錬金術パズル
-         * タイトル画面・難易度別ステージ選択・最短手数記録機能付き
+         * タイトル画面・難易度別ステージ選択・最短手数記録・手詰まり検知機能付き
          */
 
+        // ダブルタップによるズームを完全に防止
+        let lastTouchEnd = 0;
+        document.addEventListener('touchend', function (event) {
+            const now = Date.now();
+            if (now - lastTouchEnd <= 300) {
+                event.preventDefault();
+            }
+            lastTouchEnd = now;
+        }, { passive: false });
+
+        document.addEventListener('gesturestart', function (event) {
+            event.preventDefault();
+        });
+
         // ==========================================
-        // 1. 魔法のポーション定義
+        // 1. 魔法のポーション定義（全16色・最大18本対応）
         // ==========================================
         const POTIONS = [
-            { id: 'ruby',    name: 'ルビーの炎',     bg: 'linear-gradient(180deg, #ff5e7e 0%, #e11d48 100%)', color: '#f43f5e', symbol: '🔥' },
-            { id: 'sapphire',name: '蒼海の雫',       bg: 'linear-gradient(180deg, #38bdf8 0%, #0284c7 100%)', color: '#0ea5e9', symbol: '💧' },
-            { id: 'emerald', name: '森の精霊',       bg: 'linear-gradient(180deg, #4ade80 0%, #16a34a 100%)', color: '#22c55e', symbol: '🌿' },
-            { id: 'topaz',   name: '太陽の蜜',       bg: 'linear-gradient(180deg, #facc15 0%, #ca8a04 100%)', color: '#eab308', symbol: '☀️' },
-            { id: 'amethyst',name: '宵闇の魔力',     bg: 'linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)', color: '#a855f7', symbol: '🌙' },
-            { id: 'coral',   name: '不死鳥の羽',     bg: 'linear-gradient(180deg, #fb923c 0%, #ea580c 100%)', color: '#f97316', symbol: '🪶' },
-            { id: 'mint',    name: '氷河の結晶',     bg: 'linear-gradient(180deg, #2dd4bf 0%, #0f766e 100%)', color: '#14b8a6', symbol: '❄️' },
-            { id: 'sakura',  name: '妖精の吐息',     bg: 'linear-gradient(180deg, #f472b6 0%, #db2777 100%)', color: '#ec4899', symbol: '🌸' },
-            { id: 'indigo',  name: '深淵の星屑',     bg: 'linear-gradient(180deg, #818cf8 0%, #4338ca 100%)', color: '#6366f1', symbol: '⭐' },
-            { id: 'lime',    name: '賢者の若葉',     bg: 'linear-gradient(180deg, #a3e635 0%, #4d7c0f 100%)', color: '#84cc16', symbol: '🍀' }
+            { id: 'ruby',     name: 'ルビーの炎',     bg: 'linear-gradient(180deg, #ff5e7e 0%, #e11d48 100%)', color: '#f43f5e', symbol: '🔥' },
+            { id: 'sapphire', name: '蒼海の雫',       bg: 'linear-gradient(180deg, #38bdf8 0%, #0284c7 100%)', color: '#0ea5e9', symbol: '💧' },
+            { id: 'emerald',  name: '森の精霊',       bg: 'linear-gradient(180deg, #4ade80 0%, #16a34a 100%)', color: '#22c55e', symbol: '🌿' },
+            { id: 'topaz',    name: '太陽の蜜',       bg: 'linear-gradient(180deg, #facc15 0%, #ca8a04 100%)', color: '#eab308', symbol: '☀️' },
+            { id: 'amethyst', name: '宵闇の魔力',     bg: 'linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)', color: '#a855f7', symbol: '🌙' },
+            { id: 'coral',    name: '不死鳥の羽',     bg: 'linear-gradient(180deg, #fb923c 0%, #ea580c 100%)', color: '#f97316', symbol: '🪶' },
+            { id: 'mint',     name: '氷河の結晶',     bg: 'linear-gradient(180deg, #2dd4bf 0%, #0f766e 100%)', color: '#14b8a6', symbol: '❄️' },
+            { id: 'sakura',   name: '妖精の吐息',     bg: 'linear-gradient(180deg, #f472b6 0%, #db2777 100%)', color: '#ec4899', symbol: '🌸' },
+            { id: 'indigo',   name: '深淵の星屑',     bg: 'linear-gradient(180deg, #818cf8 0%, #4338ca 100%)', color: '#6366f1', symbol: '⭐' },
+            { id: 'lime',     name: '賢者の若葉',     bg: 'linear-gradient(180deg, #a3e635 0%, #4d7c0f 100%)', color: '#84cc16', symbol: '🍀' },
+            { id: 'crimson',  name: '紅蓮の結晶',     bg: 'linear-gradient(180deg, #f87171 0%, #991b1b 100%)', color: '#dc2626', symbol: '💎' },
+            { id: 'cobalt',   name: '天界の雷鳴',     bg: 'linear-gradient(180deg, #60a5fa 0%, #1e40af 100%)', color: '#2563eb', symbol: '⚡' },
+            { id: 'amber',    name: '琥珀の記憶',     bg: 'linear-gradient(180deg, #fbbf24 0%, #92400e 100%)', color: '#d97706', symbol: '🍯' },
+            { id: 'violet',   name: '幻影の霧',       bg: 'linear-gradient(180deg, #e879f9 0%, #86198f 100%)', color: '#c026d3', symbol: '🔮' },
+            { id: 'pearl',    name: '月光の真珠',     bg: 'linear-gradient(180deg, #f1f5f9 0%, #64748b 100%)', color: '#94a3b8', symbol: '🫧' },
+            { id: 'obsidian', name: '混沌の秘薬',     bg: 'linear-gradient(180deg, #94a3b8 0%, #1e293b 100%)', color: '#475569', symbol: '🌑' }
         ];
 
         const FLASK_CAPACITY = 4;
 
-        // ステージ番号から難易度メタ情報を取得
+        // ステージ番号から難易度メタ情報を取得（12本以降も段階的に増加）
         function getStageMeta(stageNum) {
             if (stageNum === 1) return { numColors: 3, diffKey: 'easy', label: '初級', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
             if (stageNum <= 3) return { numColors: 4, diffKey: 'easy', label: '初級', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
             if (stageNum <= 6) return { numColors: 5, diffKey: 'normal', label: '中級', badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/40' };
             if (stageNum <= 10) return { numColors: 6, diffKey: 'normal', label: '中級', badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/40' };
-            if (stageNum <= 15) return { numColors: 7, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
-            if (stageNum <= 22) return { numColors: 8, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
-            if (stageNum <= 30) return { numColors: 9, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
-            return { numColors: 10, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+            if (stageNum <= 14) return { numColors: 7, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
+            if (stageNum <= 18) return { numColors: 8, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
+            if (stageNum <= 22) return { numColors: 9, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
+            if (stageNum <= 26) return { numColors: 10, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+            if (stageNum <= 30) return { numColors: 11, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+            if (stageNum <= 34) return { numColors: 12, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+            if (stageNum <= 38) return { numColors: 13, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+            if (stageNum <= 42) return { numColors: 14, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+            if (stageNum <= 46) return { numColors: 15, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
+            return { numColors: 16, diffKey: 'master', label: '極限', badgeClass: 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/40' };
         }
 
         // ==========================================
@@ -775,6 +850,10 @@
 
             document.getElementById('win-modal').classList.add('hidden');
             document.getElementById('win-modal').classList.remove('flex');
+            document.getElementById('deadlock-modal').classList.add('hidden');
+            document.getElementById('deadlock-modal').classList.remove('flex');
+            document.getElementById('restart-modal').classList.add('hidden');
+            document.getElementById('restart-modal').classList.remove('flex');
 
             updateHUD();
             renderBoard();
@@ -790,6 +869,11 @@
             extraFlaskUsed = false;
             isAnimating = false;
 
+            document.getElementById('deadlock-modal').classList.add('hidden');
+            document.getElementById('deadlock-modal').classList.remove('flex');
+            document.getElementById('restart-modal').classList.add('hidden');
+            document.getElementById('restart-modal').classList.remove('flex');
+
             showToast("初期配置に戻しました");
             updateHUD();
             renderBoard();
@@ -804,9 +888,9 @@
             const best = bestMoves[currentStage];
             document.getElementById('best-move-display').textContent = best !== undefined ? `${best}手` : '--';
 
-            // 難易度バッジの更新
+            // 難易度バッジの更新（色数＋総フラスコ数も表示）
             const diffBadge = document.getElementById('difficulty-badge');
-            diffBadge.textContent = `${meta.label} (${meta.numColors}色)`;
+            diffBadge.textContent = `${meta.label} (${meta.numColors}色 / ${flasks.length}本)`;
             diffBadge.className = `px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${meta.badgeClass}`;
 
             const undoBtn = document.getElementById('btn-undo');
@@ -828,7 +912,7 @@
             const board = document.getElementById('game-board');
             board.innerHTML = '';
 
-            const isMany = flasks.length >= 10;
+            const count = flasks.length;
 
             flasks.forEach((flask, idx) => {
                 const completed = isFlaskCompleted(flask);
@@ -836,7 +920,16 @@
                 wrapper.className = `flask-wrapper ${selectedIndex === idx ? 'selected' : ''} ${completed ? 'completed' : ''}`;
                 wrapper.dataset.index = idx;
 
-                if (isMany) {
+                // 本数に応じたサイズ自動スケーリング（最大18本でも1画面に美しく収まる）
+                if (count >= 15) {
+                    wrapper.style.width = '40px';
+                    wrapper.style.height = '122px';
+                    wrapper.style.margin = '4px 3px';
+                } else if (count >= 12) {
+                    wrapper.style.width = '44px';
+                    wrapper.style.height = '136px';
+                    wrapper.style.margin = '5px 4px';
+                } else if (count >= 10) {
                     wrapper.style.width = '50px';
                     wrapper.style.height = '152px';
                     wrapper.style.margin = '6px 5px';
@@ -863,6 +956,7 @@
 
                     const sym = document.createElement('span');
                     sym.className = 'liquid-symbol';
+                    if (count >= 14) sym.style.fontSize = '10px';
                     sym.textContent = potion.symbol;
                     layer.appendChild(sym);
 
@@ -876,7 +970,7 @@
         }
 
         // ==========================================
-        // 7. ゲームロジック（選択・移動・クリア判定）
+        // 7. ゲームロジック（選択・移動・クリア・詰み判定）
         // ==========================================
         async function handleFlaskClick(index) {
             await audio.init();
@@ -969,7 +1063,9 @@
 
             setTimeout(() => {
                 isAnimating = false;
-                checkWinCondition();
+                if (!checkWinCondition()) {
+                    checkDeadlockCondition();
+                }
             }, 220);
         }
 
@@ -1009,6 +1105,48 @@
                     modal.classList.remove('hidden');
                     modal.classList.add('flex');
                 }, 400);
+                return true;
+            }
+            return false;
+        }
+
+        // 有効な移動手段が残っているかをチェック（手詰まり判定）
+        function hasAnyValidMove() {
+            for (let i = 0; i < flasks.length; i++) {
+                const src = flasks[i];
+                if (src.length === 0 || isFlaskCompleted(src)) continue;
+
+                for (let j = 0; j < flasks.length; j++) {
+                    if (i === j) continue;
+                    const dst = flasks[j];
+                    if (canPour(src, dst)) {
+                        // 単色フラスコを空のフラスコへ丸ごと移すだけの無意味な手は有効手とみなさない
+                        const isSingleColor = src.every(c => c === src[0]);
+                        if (isSingleColor && dst.length === 0) continue;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function checkDeadlockCondition() {
+            if (!hasAnyValidMove()) {
+                audio.playError();
+                setTimeout(() => {
+                    const canUndo = history.length > 0 && undoRemaining > 0;
+                    const undoBtn = document.getElementById('btn-deadlock-undo');
+                    undoBtn.disabled = !canUndo;
+                    document.getElementById('deadlock-undo-count').textContent = undoRemaining;
+
+                    const flaskBtn = document.getElementById('btn-deadlock-flask');
+                    flaskBtn.disabled = extraFlaskUsed;
+                    flaskBtn.style.display = extraFlaskUsed ? 'none' : 'flex';
+
+                    const modal = document.getElementById('deadlock-modal');
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                }, 260);
             }
         }
 
@@ -1113,7 +1251,7 @@
         function renderLevelGrid() {
             const grid = document.getElementById('level-grid');
             grid.innerHTML = '';
-            const totalShow = Math.max(28, maxUnlockedStage + 4);
+            const totalShow = Math.max(48, maxUnlockedStage + 6);
 
             for (let i = 1; i <= totalShow; i++) {
                 const meta = getStageMeta(i);
@@ -1229,6 +1367,55 @@
 
         document.getElementById('btn-restart').addEventListener('click', () => {
             if (isAnimating) return;
+            // 1手も動かしていない場合は確認不要、動かしている場合は確認ダイアログを表示
+            if (moves === 0 && !extraFlaskUsed) {
+                showToast("すでに初期状態です");
+                return;
+            }
+            audio.playSelect();
+            const modal = document.getElementById('restart-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        });
+
+        // やり直し確認モーダルのボタン
+        document.getElementById('btn-cancel-restart').addEventListener('click', () => {
+            audio.playDeselect();
+            document.getElementById('restart-modal').classList.add('hidden');
+            document.getElementById('restart-modal').classList.remove('flex');
+        });
+
+        document.getElementById('btn-confirm-restart').addEventListener('click', () => {
+            restartStage();
+        });
+
+        // 手詰まりモーダルのボタン
+        document.getElementById('btn-deadlock-undo').addEventListener('click', () => {
+            if (history.length === 0 || undoRemaining <= 0) return;
+            document.getElementById('deadlock-modal').classList.add('hidden');
+            document.getElementById('deadlock-modal').classList.remove('flex');
+            audio.playDeselect();
+            flasks = history.pop();
+            undoRemaining--;
+            selectedIndex = null;
+            updateHUD();
+            renderBoard();
+        });
+
+        document.getElementById('btn-deadlock-flask').addEventListener('click', () => {
+            if (extraFlaskUsed) return;
+            document.getElementById('deadlock-modal').classList.add('hidden');
+            document.getElementById('deadlock-modal').classList.remove('flex');
+            audio.playComplete();
+            flasks.push([]);
+            extraFlaskUsed = true;
+            selectedIndex = null;
+            showToast("魔法の空瓶を1本追加しました！");
+            updateHUD();
+            renderBoard();
+        });
+
+        document.getElementById('btn-deadlock-restart').addEventListener('click', () => {
             restartStage();
         });
 
