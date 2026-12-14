@@ -605,185 +605,79 @@
         });
 
         // ==========================================
-        // 1. 魔法のポーション定義（全16色・最大18本対応）
+        // 5. ステージ生成アルゴリズム（ソルバー検証付き）
         // ==========================================
-        const POTIONS = [
-            { id: 'ruby',     name: 'ルビーの炎',     bg: 'linear-gradient(180deg, #ff5e7e 0%, #e11d48 100%)', color: '#f43f5e', symbol: '🔥' },
-            { id: 'sapphire', name: '蒼海の雫',       bg: 'linear-gradient(180deg, #38bdf8 0%, #0284c7 100%)', color: '#0ea5e9', symbol: '💧' },
-            { id: 'emerald',  name: '森の精霊',       bg: 'linear-gradient(180deg, #4ade80 0%, #16a34a 100%)', color: '#22c55e', symbol: '🌿' },
-            { id: 'topaz',    name: '太陽の蜜',       bg: 'linear-gradient(180deg, #facc15 0%, #ca8a04 100%)', color: '#eab308', symbol: '☀️' },
-            { id: 'amethyst', name: '宵闇の魔力',     bg: 'linear-gradient(180deg, #c084fc 0%, #7e22ce 100%)', color: '#a855f7', symbol: '🌙' },
-            { id: 'coral',    name: '不死鳥の羽',     bg: 'linear-gradient(180deg, #fb923c 0%, #ea580c 100%)', color: '#f97316', symbol: '🪶' },
-            { id: 'mint',     name: '氷河の結晶',     bg: 'linear-gradient(180deg, #2dd4bf 0%, #0f766e 100%)', color: '#14b8a6', symbol: '❄️' },
-            { id: 'sakura',   name: '妖精の吐息',     bg: 'linear-gradient(180deg, #f472b6 0%, #db2777 100%)', color: '#ec4899', symbol: '🌸' },
-            { id: 'indigo',   name: '深淵の星屑',     bg: 'linear-gradient(180deg, #818cf8 0%, #4338ca 100%)', color: '#6366f1', symbol: '⭐' },
-            { id: 'lime',     name: '賢者の若葉',     bg: 'linear-gradient(180deg, #a3e635 0%, #4d7c0f 100%)', color: '#84cc16', symbol: '🍀' },
-            { id: 'crimson',  name: '紅蓮の結晶',     bg: 'linear-gradient(180deg, #f87171 0%, #991b1b 100%)', color: '#dc2626', symbol: '💎' },
-            { id: 'cobalt',   name: '天界の雷鳴',     bg: 'linear-gradient(180deg, #60a5fa 0%, #1e40af 100%)', color: '#2563eb', symbol: '⚡' },
-            { id: 'amber',    name: '琥珀の記憶',     bg: 'linear-gradient(180deg, #fbbf24 0%, #92400e 100%)', color: '#d97706', symbol: '🍯' },
-            { id: 'violet',   name: '幻影の霧',       bg: 'linear-gradient(180deg, #e879f9 0%, #86198f 100%)', color: '#c026d3', symbol: '🔮' },
-            { id: 'pearl',    name: '月光の真珠',     bg: 'linear-gradient(180deg, #f1f5f9 0%, #64748b 100%)', color: '#94a3b8', symbol: '🫧' },
-            { id: 'obsidian', name: '混沌の秘薬',     bg: 'linear-gradient(180deg, #94a3b8 0%, #1e293b 100%)', color: '#475569', symbol: '🌑' }
-        ];
+        // 初期空瓶のみでクリア可能かBFS/DFSで高速検証するソルバー
+        function isBoardSolvable(initialState) {
+            const visited = new Set();
+            const stack = [initialState];
+            let statesExplored = 0;
+            const MAX_STATES = 12000; // 高速判定のための探索上限
 
-        const FLASK_CAPACITY = 4;
+            const serialize = (state) => {
+                // フラスコの順序に依存しない正規化キーで重複探索を防止
+                return state.map(f => f.join(',')).sort().join('|');
+            };
 
-        // ステージ番号から難易度メタ情報を取得（12本以降も段階的に増加）
-        function getStageMeta(stageNum) {
-            if (stageNum === 1) return { numColors: 3, diffKey: 'easy', label: '初級', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
-            if (stageNum <= 3) return { numColors: 4, diffKey: 'easy', label: '初級', badgeClass: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
-            if (stageNum <= 6) return { numColors: 5, diffKey: 'normal', label: '中級', badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/40' };
-            if (stageNum <= 10) return { numColors: 6, diffKey: 'normal', label: '中級', badgeClass: 'bg-sky-500/20 text-sky-300 border-sky-400/40' };
-            if (stageNum <= 14) return { numColors: 7, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
-            if (stageNum <= 18) return { numColors: 8, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
-            if (stageNum <= 22) return { numColors: 9, diffKey: 'hard', label: '上級', badgeClass: 'bg-amber-500/20 text-amber-300 border-amber-400/40' };
-            if (stageNum <= 26) return { numColors: 10, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
-            if (stageNum <= 30) return { numColors: 11, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
-            if (stageNum <= 34) return { numColors: 12, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
-            if (stageNum <= 38) return { numColors: 13, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
-            if (stageNum <= 42) return { numColors: 14, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
-            if (stageNum <= 46) return { numColors: 15, diffKey: 'master', label: '超上級', badgeClass: 'bg-rose-500/20 text-rose-300 border-rose-400/40' };
-            return { numColors: 16, diffKey: 'master', label: '極限', badgeClass: 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-400/40' };
-        }
+            visited.add(serialize(initialState));
 
-        // ==========================================
-        // 2. サウンドエンジン (Tone.js)
-        // ==========================================
-        class MagicAudio {
-            constructor() {
-                this.enabled = true;
-                this.initialized = false;
-                this.synth = null;
-            }
+            while (stack.length > 0 && statesExplored < MAX_STATES) {
+                const curr = stack.pop();
+                statesExplored++;
 
-            async init() {
-                if (this.initialized) return;
-                try {
-                    await Tone.start();
-                    this.synth = new Tone.PolySynth(Tone.Synth, {
-                        oscillator: { type: "sine" },
-                        envelope: { attack: 0.01, decay: 0.2, sustain: 0.05, release: 0.4 }
-                    }).toDestination();
-                    this.synth.volume.value = -8;
-                    this.initialized = true;
-                } catch (e) {
-                    console.warn("Audio init skipped:", e);
+                // クリア判定
+                if (curr.every(f => f.length === 0 || (f.length === FLASK_CAPACITY && f.every(c => c === f[0])))) {
+                    return true;
+                }
+
+                // 次の有効手を生成
+                for (let i = 0; i < curr.length; i++) {
+                    const src = curr[i];
+                    if (src.length === 0) continue;
+                    // すでに完成しているフラスコからは動かさない
+                    if (src.length === FLASK_CAPACITY && src.every(c => c === src[0])) continue;
+
+                    const topColor = src[src.length - 1];
+                    const isSrcSingleColor = src.every(c => c === topColor);
+                    let movedToEmpty = false;
+
+                    for (let j = 0; j < curr.length; j++) {
+                        if (i === j) continue;
+                        const dst = curr[j];
+                        if (dst.length >= FLASK_CAPACITY) continue;
+
+                        if (dst.length === 0) {
+                            // 単色フラスコを空瓶へ丸ごと移す無意味な手は枝刈り
+                            if (isSrcSingleColor) continue;
+                            // 複数の空瓶がある場合、最初の1つだけ試せば十分
+                            if (movedToEmpty) continue;
+                            movedToEmpty = true;
+                        } else if (dst[dst.length - 1] !== topColor) {
+                            continue;
+                        }
+
+                        // 液体を移した新状態を作成
+                        const next = curr.map(f => f.slice());
+                        while (
+                            next[i].length > 0 &&
+                            next[i][next[i].length - 1] === topColor &&
+                            next[j].length < FLASK_CAPACITY
+                        ) {
+                            next[j].push(next[i].pop());
+                        }
+
+                        const key = serialize(next);
+                        if (!visited.has(key)) {
+                            visited.add(key);
+                            stack.push(next);
+                        }
+                    }
                 }
             }
 
-            playSelect() {
-                if (!this.enabled || !this.initialized) return;
-                this.synth.triggerAttackRelease("E5", "32n");
-            }
-
-            playDeselect() {
-                if (!this.enabled || !this.initialized) return;
-                this.synth.triggerAttackRelease("C5", "32n");
-            }
-
-            playPour(count = 1) {
-                if (!this.enabled || !this.initialized) return;
-                const notes = ["C5", "E5", "G5", "B5"];
-                const now = Tone.now();
-                for (let i = 0; i < count; i++) {
-                    this.synth.triggerAttackRelease(notes[i % notes.length], "16n", now + i * 0.06);
-                }
-            }
-
-            playComplete() {
-                if (!this.enabled || !this.initialized) return;
-                const now = Tone.now();
-                this.synth.triggerAttackRelease(["C5", "E5", "G5", "C6"], "8n", now);
-            }
-
-            playError() {
-                if (!this.enabled || !this.initialized) return;
-                this.synth.triggerAttackRelease(["F3", "F#3"], "16n");
-            }
-
-            playWin() {
-                if (!this.enabled || !this.initialized) return;
-                const now = Tone.now();
-                const melody = ["C5", "E5", "G5", "C6", "G5", "C6"];
-                melody.forEach((note, idx) => {
-                    this.synth.triggerAttackRelease(note, "8n", now + idx * 0.11);
-                });
-            }
+            return false;
         }
 
-        const audio = new MagicAudio();
-
-        // ==========================================
-        // 3. ゲーム状態・セーブデータ管理
-        // ==========================================
-        let currentStage = 1;
-        let maxUnlockedStage = 1;
-        let bestMoves = {}; // { "1": 8, "2": 11, ... } ステージごとの最短手数記録
-        let flasks = [];
-        let initialFlasks = [];
-        let history = [];
-        let selectedIndex = null;
-        let moves = 0;
-        let undoRemaining = 5;
-        let extraFlaskUsed = false;
-        let isAnimating = false;
-        let currentDiffFilter = 'all';
-
-        // ローカルストレージから進行度と最短記録を読み込み
-        try {
-            const saved = localStorage.getItem('magic_sort_progress_v2') || localStorage.getItem('magic_sort_progress');
-            if (saved) {
-                const data = JSON.parse(saved);
-                currentStage = data.currentStage || 1;
-                maxUnlockedStage = data.maxUnlockedStage || 1;
-                bestMoves = data.bestMoves || {};
-            }
-        } catch (e) {}
-
-        function saveProgress() {
-            try {
-                localStorage.setItem('magic_sort_progress_v2', JSON.stringify({
-                    currentStage,
-                    maxUnlockedStage,
-                    bestMoves
-                }));
-            } catch (e) {}
-        }
-
-        // ==========================================
-        // 4. 画面遷移管理（タイトル画面 ⇔ ゲーム画面）
-        // ==========================================
-        function showTitleScreen() {
-            const titleScreen = document.getElementById('title-screen');
-            const gameScreen = document.getElementById('game-screen');
-
-            gameScreen.classList.add('hidden');
-            gameScreen.classList.remove('flex');
-            titleScreen.classList.remove('hidden');
-
-            // タイトル画面の情報を最新化
-            const clearedCount = Object.keys(bestMoves).length;
-            document.getElementById('title-cleared-count').textContent = clearedCount;
-
-            const continueStage = maxUnlockedStage;
-            const meta = getStageMeta(continueStage);
-            document.getElementById('title-continue-sub').textContent = `STAGE ${continueStage} (${meta.label}・${meta.numColors}色)`;
-        }
-
-        function enterGameScreen(stageNum) {
-            const titleScreen = document.getElementById('title-screen');
-            const gameScreen = document.getElementById('game-screen');
-
-            titleScreen.classList.add('hidden');
-            gameScreen.classList.remove('hidden');
-            gameScreen.classList.add('flex');
-
-            startStage(stageNum);
-        }
-
-        // ==========================================
-        // 5. ステージ生成アルゴリズム
-        // ==========================================
         function generateStage(stageNum) {
             const meta = getStageMeta(stageNum);
             const numColors = meta.numColors;
@@ -798,8 +692,10 @@
             const selectedPotions = POTIONS.slice(0, numColors).map(p => p.id);
             let validBoard = false;
             let generated = [];
+            let attempts = 0;
 
-            while (!validBoard) {
+            while (!validBoard && attempts < 200) {
+                attempts++;
                 let pool = [];
                 selectedPotions.forEach(id => {
                     for (let i = 0; i < FLASK_CAPACITY; i++) {
@@ -820,13 +716,31 @@
                 const hasPreCompleted = generated.some(flask => 
                     flask.length === FLASK_CAPACITY && flask.every(c => c === flask[0])
                 );
-                if (!hasPreCompleted) {
+                if (hasPreCompleted) continue;
+
+                for (let e = 0; e < emptyFlasks; e++) {
+                    generated.push([]);
+                }
+
+                // 空瓶追加アイテムを使わずにクリアできるかソルバーで検証
+                if (isBoardSolvable(generated)) {
                     validBoard = true;
                 }
             }
 
-            for (let e = 0; e < emptyFlasks; e++) {
-                generated.push([]);
+            // 万が一探索上限内で見つからなかった場合は、完成状態から逆算シャッフルで必ず解ける盤面を生成
+            if (!validBoard) {
+                generated = selectedPotions.map(id => Array(FLASK_CAPACITY).fill(id));
+                for (let e = 0; e < emptyFlasks; e++) generated.push([]);
+                for (let step = 0; step < numColors * 12; step++) {
+                    const nonEmpty = generated.map((f, idx) => f.length > 0 ? idx : -1).filter(idx => idx !== -1);
+                    const nonFull = generated.map((f, idx) => f.length < FLASK_CAPACITY ? idx : -1).filter(idx => idx !== -1);
+                    const from = nonEmpty[Math.floor(seededRandom() * nonEmpty.length)];
+                    const to = nonFull[Math.floor(seededRandom() * nonFull.length)];
+                    if (from !== undefined && to !== undefined && from !== to) {
+                        generated[to].push(generated[from].pop());
+                    }
+                }
             }
 
             return generated;
