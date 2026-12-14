@@ -605,6 +605,216 @@
         });
 
         // ==========================================
+        // 1. ポーション（液体）カラー＆シンボル定義
+        // ==========================================
+        const FLASK_CAPACITY = 4;
+        const POTIONS = [
+            { id: 1, name: 'ルビー', color: '#ef4444', bg: 'linear-gradient(180deg, #f87171, #dc2626)', symbol: '🔥' },
+            { id: 2, name: 'サファイア', color: '#3b82f6', bg: 'linear-gradient(180deg, #60a5fa, #2563eb)', symbol: '💧' },
+            { id: 3, name: 'エメラルド', color: '#10b981', bg: 'linear-gradient(180deg, #34d399, #059669)', symbol: '🌿' },
+            { id: 4, name: 'トパーズ', color: '#f59e0b', bg: 'linear-gradient(180deg, #fbbf24, #d97706)', symbol: '⚡' },
+            { id: 5, name: 'アメジスト', color: '#a855f7', bg: 'linear-gradient(180deg, #c084fc, #7e22ce)', symbol: '🔮' },
+            { id: 6, name: 'ローズ', color: '#ec4899', bg: 'linear-gradient(180deg, #f472b6, #db2777)', symbol: '🌸' },
+            { id: 7, name: 'アクア', color: '#06b6d4', bg: 'linear-gradient(180deg, #22d3ee, #0891b2)', symbol: '❄️' },
+            { id: 8, name: 'サンセット', color: '#f97316', bg: 'linear-gradient(180deg, #fb923c, #ea580c)', symbol: '☀️' },
+            { id: 9, name: 'ライム', color: '#84cc16', bg: 'linear-gradient(180deg, #a3e635, #65a30d)', symbol: '🍀' },
+            { id: 10, name: 'インディゴ', color: '#6366f1', bg: 'linear-gradient(180deg, #818cf8, #4f46e5)', symbol: '🌙' },
+            { id: 11, name: 'ティール', color: '#14b8a6', bg: 'linear-gradient(180deg, #2dd4bf, #0d9488)', symbol: '🌊' },
+            { id: 12, name: 'クリムゾン', color: '#e11d48', bg: 'linear-gradient(180deg, #fb7185, #be123c)', symbol: '🌹' },
+            { id: 13, name: 'ゴールド', color: '#eab308', bg: 'linear-gradient(180deg, #fde047, #ca8a04)', symbol: '👑' },
+            { id: 14, name: 'バイオレット', color: '#8b5cf6', bg: 'linear-gradient(180deg, #a78bfa, #6d28d9)', symbol: '✨' },
+            { id: 15, name: 'ミント', color: '#22c55e', bg: 'linear-gradient(180deg, #4ade80, #16a34a)', symbol: '🍃' },
+            { id: 16, name: 'パール', color: '#94a3b8', bg: 'linear-gradient(180deg, #cbd5e1, #64748b)', symbol: '💎' }
+        ];
+
+        // ==========================================
+        // 2. サウンドエフェクト管理 (Tone.js)
+        // ==========================================
+        const audio = {
+            enabled: true,
+            initialized: false,
+            synth: null,
+            async init() {
+                if (this.initialized) return;
+                try {
+                    if (typeof Tone !== 'undefined') {
+                        await Tone.start();
+                        this.synth = new Tone.PolySynth(Tone.Synth, {
+                            oscillator: { type: 'sine' },
+                            envelope: { attack: 0.01, decay: 0.15, sustain: 0.05, release: 0.3 }
+                        }).toDestination();
+                        this.synth.volume.value = -10;
+                    }
+                    this.initialized = true;
+                } catch (e) {
+                    console.warn('Audio init skipped:', e);
+                }
+            },
+            playSelect() {
+                if (!this.enabled || !this.synth) return;
+                try { this.synth.triggerAttackRelease('E5', '32n'); } catch (e) {}
+            },
+            playDeselect() {
+                if (!this.enabled || !this.synth) return;
+                try { this.synth.triggerAttackRelease('C5', '32n'); } catch (e) {}
+            },
+            playPour(count = 1) {
+                if (!this.enabled || !this.synth) return;
+                try {
+                    const notes = ['C5', 'E5', 'G5', 'B5'];
+                    for (let i = 0; i < Math.min(count, 4); i++) {
+                        this.synth.triggerAttackRelease(notes[i], '16n', Tone.now() + i * 0.05);
+                    }
+                } catch (e) {}
+            },
+            playComplete() {
+                if (!this.enabled || !this.synth) return;
+                try {
+                    const now = Tone.now();
+                    this.synth.triggerAttackRelease('G5', '16n', now);
+                    this.synth.triggerAttackRelease('B5', '16n', now + 0.07);
+                    this.synth.triggerAttackRelease('D6', '8n', now + 0.14);
+                } catch (e) {}
+            },
+            playWin() {
+                if (!this.enabled || !this.synth) return;
+                try {
+                    const now = Tone.now();
+                    ['C5', 'E5', 'G5', 'C6'].forEach((n, idx) => {
+                        this.synth.triggerAttackRelease(n, '8n', now + idx * 0.09);
+                    });
+                } catch (e) {}
+            },
+            playError() {
+                if (!this.enabled || !this.synth) return;
+                try { this.synth.triggerAttackRelease('A3', '16n'); } catch (e) {}
+            }
+        };
+
+        // ==========================================
+        // 3. ゲーム状態と進行度・最短記録の永続化
+        // ==========================================
+        const STORAGE_KEY = 'alchemy_drop_save_v1';
+        let currentStage = 1;
+        let maxUnlockedStage = 1;
+        let bestMoves = {};
+        let currentDiffFilter = 'all';
+
+        let initialFlasks = [];
+        let flasks = [];
+        let history = [];
+        let selectedIndex = null;
+        let moves = 0;
+        let undoRemaining = 5;
+        let extraFlaskUsed = false;
+        let isAnimating = false;
+
+        function loadProgress() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const data = JSON.parse(raw);
+                    if (data.maxUnlockedStage) maxUnlockedStage = data.maxUnlockedStage;
+                    if (data.bestMoves) bestMoves = data.bestMoves;
+                }
+            } catch (e) {
+                console.warn('Failed to load save data:', e);
+            }
+        }
+
+        function saveProgress() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    maxUnlockedStage,
+                    bestMoves
+                }));
+            } catch (e) {
+                console.warn('Failed to save data:', e);
+            }
+        }
+
+        // ステージ番号に応じた難易度と色数を取得
+        function getStageMeta(stageNum) {
+            let numColors = 3;
+            if (stageNum === 1) numColors = 3;
+            else if (stageNum === 2) numColors = 4;
+            else if (stageNum === 3) numColors = 5;
+            else if (stageNum <= 5) numColors = 6;
+            else if (stageNum <= 7) numColors = 7;
+            else if (stageNum <= 10) numColors = 8;
+            else if (stageNum <= 13) numColors = 9;
+            else if (stageNum <= 16) numColors = 10;
+            else if (stageNum <= 19) numColors = 11;
+            else if (stageNum <= 22) numColors = 12;
+            else if (stageNum <= 26) numColors = 13;
+            else if (stageNum <= 30) numColors = 14;
+            else if (stageNum <= 35) numColors = 15;
+            else numColors = 16;
+
+            if (stageNum <= 3) {
+                return {
+                    diffKey: 'easy',
+                    label: '初級',
+                    numColors,
+                    badgeClass: 'bg-emerald-900/80 border-emerald-400/50 text-emerald-200'
+                };
+            } else if (stageNum <= 10) {
+                return {
+                    diffKey: 'normal',
+                    label: '中級',
+                    numColors,
+                    badgeClass: 'bg-sky-900/80 border-sky-400/50 text-sky-200'
+                };
+            } else if (stageNum <= 22) {
+                return {
+                    diffKey: 'hard',
+                    label: '上級',
+                    numColors,
+                    badgeClass: 'bg-amber-900/80 border-amber-400/50 text-amber-200'
+                };
+            } else {
+                return {
+                    diffKey: 'master',
+                    label: '超上級',
+                    numColors,
+                    badgeClass: 'bg-rose-900/80 border-rose-400/50 text-rose-200'
+                };
+            }
+        }
+
+        // ==========================================
+        // 4. 画面遷移（タイトル画面 ⇄ ゲーム画面）
+        // ==========================================
+        function showTitleScreen() {
+            const clearedCount = Object.keys(bestMoves).length;
+            document.getElementById('title-cleared-count').textContent = clearedCount;
+
+            const nextMeta = getStageMeta(maxUnlockedStage);
+            document.getElementById('title-continue-sub').textContent =
+                `STAGE ${maxUnlockedStage} (${nextMeta.label}・${nextMeta.numColors}色)`;
+
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('flex');
+
+            const titleScreen = document.getElementById('title-screen');
+            titleScreen.classList.remove('hidden');
+            titleScreen.classList.add('flex');
+        }
+
+        function enterGameScreen(stageNum) {
+            document.getElementById('title-screen').classList.add('hidden');
+            document.getElementById('title-screen').classList.remove('flex');
+
+            const gameScreen = document.getElementById('game-screen');
+            gameScreen.classList.remove('hidden');
+            gameScreen.classList.add('flex');
+
+            startStage(stageNum);
+        }
+
+        loadProgress();
+
+        // ==========================================
         // 5. ステージ生成アルゴリズム（ソルバー検証付き）
         // ==========================================
         // 初期空瓶のみでクリア可能かBFS/DFSで高速検証するソルバー
